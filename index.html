@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Keuangan ABJ</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px; }
+    .hero { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0; }
+    .card { background: #1e293b; border-radius: 14px; padding: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+    select { background: #1e293b; color: #fff; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; }
+    .rupiah { font-size: 1.5rem; font-weight: 700; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Data Keuangan ABJ</h1>
+        <p id="updatedAt">Memuat data...</p>
+      </div>
+      <select id="yearFilter"></select>
+    </div>
+
+    <div class="cards" id="saldoCards"></div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Pengeluaran per Tahun</h3>
+        <canvas id="yearlyChart"></canvas>
+      </div>
+      <div class="card">
+        <h3>Pengeluaran per Bulan</h3>
+        <canvas id="monthlyChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'GANTI_DENGAN_URL_WEB_APP_APPS_SCRIPT';
+    const fmtRp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    let yearlyChart, monthlyChart, rawData;
+
+    async function init() {
+      const res = await fetch(API_URL);
+      rawData = await res.json();
+      document.getElementById('updatedAt').textContent = 'Update: ' + rawData.updatedAt;
+
+      document.getElementById('saldoCards').innerHTML = rawData.saldo.map(s => `
+        <div class="card">
+          <div>${s.akun}</div>
+          <div class="rupiah">${fmtRp(s.sekarang)}</div>
+          <small>Awal: ${fmtRp(s.awal)} • ${s.update}</small>
+        </div>
+      `).join('');
+
+      const years = Object.keys(rawData.yearly).sort();
+      const select = document.getElementById('yearFilter');
+      select.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+      select.value = years[years.length - 1] || '';
+      select.addEventListener('change', renderCharts);
+      renderCharts();
+    }
+
+    function renderCharts() {
+      const selectedYear = document.getElementById('yearFilter').value;
+      const years = Object.keys(rawData.yearly).sort();
+
+      yearlyChart?.destroy();
+      yearlyChart = new Chart(document.getElementById('yearlyChart'), {
+        type: 'bar',
+        data: {
+          labels: years,
+          datasets: [
+            { label: 'BYOND by BSI', data: years.map(y => rawData.yearly[y].bsi) },
+            { label: 'GoPay', data: years.map(y => rawData.yearly[y].gopay) }
+          ]
+        },
+        options: { responsive: true }
+      });
+
+      const monthKeys = Object.keys(rawData.monthly).filter(k => k.startsWith(selectedYear + '-')).sort();
+      monthlyChart?.destroy();
+      monthlyChart = new Chart(document.getElementById('monthlyChart'), {
+        type: 'line',
+        data: {
+          labels: monthKeys,
+          datasets: [
+            { label: 'Total Keluar', data: monthKeys.map(m => rawData.monthly[m].total), tension: 0.3 },
+            { label: 'BYOND by BSI', data: monthKeys.map(m => rawData.monthly[m].bsi), tension: 0.3 },
+            { label: 'GoPay', data: monthKeys.map(m => rawData.monthly[m].gopay), tension: 0.3 }
+          ]
+        },
+        options: { responsive: true }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
